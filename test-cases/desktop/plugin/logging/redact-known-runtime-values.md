@@ -34,9 +34,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| Host 字段与 JSON 结构在脱敏后逐字节不变 | `crates/plugin-runtime/src/plugin_log/redact.rs`：`host_fields_and_reserved_keys_keep_their_bytes`、`plugin_target_is_redacted_but_scalars_are_not`、`a_plugin_target_equal_to_the_host_name_is_still_redacted` | Covered |
-| 只登记 `String` 且长度 ≥ 8 字节；`Number`/`Boolean` 不登记 | `crates/plugin-lifecycle/src/redactions.rs`：`registers_only_eligible_values`、`the_minimum_length_is_eligible_and_one_byte_less_is_not`；`crates/agent-runtime/src/mcp_resolver/resolve.rs`：`build_snapshot_registers_only_bound_string_settings` | Covered |
-| 队列字节核算按脱敏后渲染长度 | `crates/plugin-runtime/src/plugin_log/pipeline_tests.rs`：`the_queue_is_bounded_by_bytes_as_well_as_count`；脱敏发生在渲染前，队列按渲染后长度核算，无针对「脱敏后长度」的独立断言 | Partial |
+| Host 字段与 JSON 结构在脱敏后逐字节不变 | `crates/plugin-runtime/src/plugin_log/redact.rs`：`host_fields_and_reserved_keys_keep_their_bytes`、`plugin_target_is_redacted_but_scalars_are_not`、`a_plugin_target_equal_to_the_host_name_is_still_redacted` 只断言部分字段；尚缺全部 Host 字段在脱敏前后的渲染字节对比 | Partial |
+| 只登记 `String` 且长度 ≥ 8 字节；`Number`/`Boolean` 不登记 | `crates/plugin-lifecycle/src/redactions.rs`：`registers_only_eligible_values`、`the_minimum_length_is_eligible_and_one_byte_less_is_not`；`crates/backend/src/plugin/skill_environment.rs`：`secret_values_include_only_secret_strings`（secret `Number` 不进脱敏集）；尚缺 MCP 路径非 `String`、`Boolean` 被排除的直接测试 | Partial |
+| 队列字节核算按脱敏后渲染长度 | 尚无在脱敏改变渲染长度时验证队列字节核算的直接测试 | Missing |
 
 - **决策依据：** D1、D3，不变量 1、3、8。
 
@@ -53,8 +53,8 @@
 | --- | --- | --- |
 | 完整落在一个分片内的登记值被替换，重叠/相邻命中合并后无残留字节 | `crates/plugin-runtime/src/plugin_log/redact.rs`：`overlapping_spans_leave_no_residue`、`adjacent_spans_merge` | Covered |
 | 每个分片各自脱敏，跨 64 KiB 分片明确为部分泄露 | 无针对「脱敏值跨 64 KiB 分片两侧各保留明文」的直接测试，分片由 `decode_frame` 边界界定、脱敏按分片内各自执行 | Missing |
-| 转义字节的 raw 记录同样脱敏 | `crates/plugin-runtime/src/plugin_log/redact.rs` 以 raw `decode_frame` 记录驱动；「`\` 被加倍导致匹配不上」的特定边界无直接测试 | Partial |
+| 转义字节的 raw 记录同样脱敏 | 尚无直接测试验证带 `escaped-bytes` 标记的记录仍会替换可匹配的登记值 | Missing |
 | 短于 8 字节不登记、raw 行字面转义序列/百分号编码/base64 不覆盖、Host 拥有之外的文件不受影响 | `crates/plugin-lifecycle/src/redactions.rs`：`the_minimum_length_is_eligible_and_one_byte_less_is_not`；编码形式不覆盖与 Host 拥有之外的文件无直接测试 | Partial |
-| 匹配器构建失败或注册表超限：该值及后续新值不登记、每个进程代只告警一次、不丢弃不阻塞记录 | `crates/plugin-lifecycle/src/redactions.rs`：`stops_registering_once_over_budget`、`values_before_the_overflow_are_kept`、`the_count_bound_stops_at_the_257th_value` | Covered |
+| 注册表超限时拒绝首个超限值及本批余下的值，成功发布后保留此前接纳的值；构建失败时保留原匹配器且本批新增值均未登记；两种情况均停止本代后续登记，每代只告警一次，日志记录继续处理 | `crates/plugin-lifecycle/src/redactions.rs`：`stops_registering_once_over_budget`、`values_before_the_overflow_are_kept`、`the_count_bound_stops_at_the_257th_value` 断言超限时的登记返回结果。尚缺对匹配器实际发布、构建失败、告警次数与日志继续处理的直接断言 | Partial |
 
 - **决策依据：** D3、D5，不变量 4、5。
